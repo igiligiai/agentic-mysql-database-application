@@ -102,6 +102,12 @@ can be explored without a running MySQL instance. Chat is disabled in this mode.
 
 - api/app.py: FastAPI backend with tool routes
 - api/agent.py: Python-managed agent state, OpenAI initialization, and tool binding
+- api/tools/: tool handlers (`handlers.py`), SQL-executing tools (`sql_tools.py`), and LangChain wiring (`helpers.py`)
+- api/semantics/loader.py: live `information_schema` inventory rendered into the system prompt
+- api/utils/sql_guard.py: AST-based read-only SQL validation and rewriting
+- api/utils/errors.py: structured, redacted `ToolError` contract
+- api/utils/telemetry.py: per-turn metrics served by `GET /metrics`
+- tests/: unit tests plus the `tests/eval/` agent evaluation corpus
 - front/index.html: UI shell
 - front/styles.css: UI styles
 - front/app.js: frontend logic and backend chat calls
