@@ -12,5 +12,19 @@ dependencies = [
     "mysql-connector-python>=9.0.0",
     "openai>=1.76.0",
     "python-dotenv>=1.0.1",
+    "sqlglot>=26.0.0",
     "uvicorn>=0.35.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pyyaml>=6.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not eval'"
+markers = [
+    "eval: slow end-to-end agent evaluation; needs OPENAI_API_KEY and a live MySQL database",
 ]

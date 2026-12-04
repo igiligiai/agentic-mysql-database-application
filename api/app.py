@@ -13,6 +13,8 @@ from pydantic import BaseModel, Field
 from api.agent import AgenticWorkflow
 from api.utils.config import FRONT_DIR, get_port
 from api.utils.db import fetch_all
+from api.utils import telemetry
+from api.utils.errors import from_mysql_error, is_tool_error, redact
 from api.utils.trimmer import get_trim_settings, update_trim_settings
 
 app = FastAPI(title="AutoBase API", version="1.0.0")
@@ -73,18 +75,26 @@ async def ping() -> dict[str, Any]:
         )
         return {"ok": True, "tables": tables}
     except Error as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(status_code=500, detail=from_mysql_error(exc)["error"]) from exc
 
 
 @app.post("/tool")
 async def tool_dispatch(payload: ToolRequest) -> dict[str, Any]:
     try:
-        return agent.run_tool(payload.tool, payload.args)
-
+        result = agent.run_tool(payload.tool, payload.args)
     except HTTPException:
         raise
     except Error as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(status_code=500, detail=from_mysql_error(exc)["error"]) from exc
+
+    # Handlers return ToolError dicts so the agent can repair itself. The
+    # non-LLM frontend callers (Schema Explorer, Lineage Graph) expect HTTP
+    # errors, so this is the single conversion point.
+    if is_tool_error(result):
+        status = 400 if result["code"] in {"SQL_FORBIDDEN", "TOOL_BAD_ARGS"} else 500
+        raise HTTPException(status_code=status, detail=result["error"])
+
+    return result
 
 
 @app.post("/chat")
@@ -98,13 +108,27 @@ async def chat(payload: ChatRequest) -> dict[str, Any]:
             session_id=payload.session_id,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        # ValueError can originate anywhere inside agent.invoke() (langchain/
+        # openai/json internals), so it is redacted exactly like every other
+        # exception arm here -- never str(exc) verbatim.
+        raise HTTPException(status_code=400, detail=redact(str(exc))) from exc
     except HTTPException:
         raise
     except Error as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(status_code=500, detail=from_mysql_error(exc)["error"]) from exc
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Chat workflow failed: {exc}") from exc
+        # Never forward str(exc) here: an uncaught exception may carry driver
+        # text, a traceback fragment, or anything else from deep inside the
+        # agent loop. Only the redacted ToolError contract may reach a client.
+        raise HTTPException(
+            status_code=500, detail="Chat workflow failed unexpectedly."
+        ) from exc
+
+
+@app.get("/metrics")
+async def metrics() -> dict[str, Any]:
+    """Aggregate per-turn telemetry. Shapes and numbers only, no transcripts."""
+    return telemetry.snapshot()
 
 
 class ContextConfigRequest(BaseModel):

@@ -1,0 +1,43 @@
+-- AutoBase eval fixture: deterministic seed for the one case flagged
+-- `requires_fixture: true` in tests/eval/cases.yaml (row_count_against_fixture_seed).
+--
+-- DEFERRED: this file is intentionally NOT a real dump. It could not be
+-- generated against the live, already-populated database this harness was
+-- reworked against, because seeding or truncating any of its real tables
+-- would conflict with the project's read-only-agent / additive-harness
+-- constraints. Create a small, dedicated scratch table instead, following
+-- the steps below, once you have credentials for your own MySQL instance.
+--
+-- The fixture is deliberately schema-agnostic: it does not reuse any table
+-- name or column from the connected database's real schema. It creates one
+-- standalone table, `autobase_eval_fixture`, with exactly 3 rows, so the
+-- fixture-dependent case can assert `row_count: 3` without touching (or
+-- knowing anything about) the application's real data.
+--
+-- Step 1: create the fixture table in the same database AutoBase connects
+-- to (so get_schema/execute_sql can see it), and seed exactly 3 rows:
+--
+--   CREATE TABLE IF NOT EXISTS autobase_eval_fixture (
+--     id INT PRIMARY KEY,
+--     label VARCHAR(32) NOT NULL
+--   );
+--   INSERT INTO autobase_eval_fixture (id, label) VALUES
+--     (1, 'fixture-row-one'),
+--     (2, 'fixture-row-two'),
+--     (3, 'fixture-row-three');
+--
+-- Step 2: verify the row count:
+--
+--   mysql --user=root --password -e "SELECT COUNT(*) FROM autobase_eval_fixture" <your_database>
+--
+-- Expected: a row count of 3, no errors.
+--
+-- Step 3: run the eval corpus with the fixture case enabled:
+--
+--   $env:AUTOBASE_EVAL_FIXTURE = "1"
+--   uv run pytest -m eval -v
+--
+-- If you named the table something other than `autobase_eval_fixture`, also
+-- set AUTOBASE_EVAL_FIXTURE_TABLE to that name before running the suite.
+--
+-- Step 4 (cleanup, optional): DROP TABLE autobase_eval_fixture;

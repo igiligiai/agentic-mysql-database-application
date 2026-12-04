@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════
 const state = {
   connected: false,
-  backendUrl: 'http://localhost:8000',
+  backendUrl: 'http://localhost:8080',
   sessionId: (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `session-${Date.now()}`,
   schema: [],
   tableList: [],
@@ -59,6 +59,11 @@ async function connectToBackend() {
 // ═══════════════════════════════════════════════
 // DEMO MODE (when backend not available)
 // ═══════════════════════════════════════════════
+// NOTE: DEMO_SCHEMA and DEMO_LINEAGE below are offline-demo fixture data
+// (a fictional car-sales medallion warehouse), used only to render this UI
+// when no backend is reachable. They are NOT the live database schema.
+// The agent's system prompt instead introspects whatever schema is
+// actually connected at runtime -- see api/semantics/loader.py.
 const DEMO_SCHEMA = [
   { name: 'cars_bronze', type: 'TABLE', layer: 'bronze', columns: [
     { name: 'id', type: 'INT', key: 'PK', nullable: false },
@@ -163,6 +168,15 @@ async function executeToolDemo(name, args) {
         ['Honda', 876, 25800.00], ['Mercedes', 645, 68900.00],
       ],
       row_count: 5, duration_ms: 42
+    };
+  }
+  if (name === 'explain_query') {
+    return {
+      query: args.query,
+      estimated_cost: 412.55,
+      rows_examined: 18420,
+      full_scan: true,
+      plan: { query_block: { table: { access_type: 'ALL', rows_examined_per_scan: 18420 } } }
     };
   }
   if (name === 'check_data_quality') {
@@ -686,7 +700,7 @@ pip install -e .
 python main.py
 \`\`\`
 
-The API starts on http://localhost:8000 and serves:
+The API starts on http://localhost:8080 and serves:
 
 - POST /ping
 - POST /tool
